@@ -590,8 +590,19 @@ final class PolestarAPI {
         // Already redirected to the callback with a code (existing session cookie)?
         if let code = Self.extractCode(from: http.url) { return code }
 
-        // Otherwise parse the login form's resume path and POST credentials.
         let html = String(data: data, encoding: .utf8) ?? ""
+
+        // Since November 2026 Polestar ID hands the login to a Keycloak realm
+        // on auth.polestar.com, which redirects back through Polestar ID to
+        // the callback. The old PingFederate form below stays as a fallback
+        // for as long as either page can still be served.
+        if let loginAction = Self.extractKeycloakLoginAction(from: html) {
+            debugLog("authorize: Keycloak login page")
+            return try await performKeycloakLogin(loginAction: loginAction,
+                                                  email: email, password: password)
+        }
+
+        // Otherwise parse the login form's resume path and POST credentials.
         guard let resumePath = Self.extractResumePath(from: html) else {
             debugLog("authorize: no resume path in \(html.count)-byte response")
             throw PolestarError.parse("Could not find login form — Polestar may have changed their flow")
@@ -638,6 +649,29 @@ final class PolestarAPI {
             throw PolestarError.authenticationFailed
         }
         debugLog("login: no code or uid in response (\(html.count) bytes)")
+        throw PolestarError.authenticationFailed
+    }
+
+    private func performKeycloakLogin(loginAction: URL,
+                                      email: String, password: String) async throws -> String {
+        let (data, http) = try await postForm(
+            to: loginAction,
+            fields: ["username": email, "password": password, "credentialId": ""]
+        )
+        debugLog("keycloak login: status \(http.statusCode), url \(http.url?.absoluteString ?? "-")")
+
+        if let code = Self.extractCode(from: http.url) { return code }
+
+        // No code means Keycloak answered with a page of its own. Getting the
+        // login page back is a rejected password; the error text is localised,
+        // so the page id is the only stable signal. Any other page is a step
+        // this flow cannot complete, such as a one-time code.
+        let html = String(data: data, encoding: .utf8) ?? ""
+        let pageId = Self.extractKeycloakPageId(from: html)
+        debugLog("keycloak login: no code, page \(pageId ?? "unknown") (\(html.count) bytes)")
+        if let pageId, pageId != "login" {
+            throw PolestarError.parse("Polestar asks for an extra sign-in step (\(pageId)) that Polaris cannot complete")
+        }
         throw PolestarError.authenticationFailed
     }
 
@@ -907,6 +941,30 @@ final class PolestarAPI {
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else { return nil }
         return components.queryItems?.first(where: { $0.name == "code" })?.value
+    }
+
+    /// The Keycloak login page is rendered client-side from a `kcContext`
+    /// object; the form target is its `loginAction`, an absolute URL carrying
+    /// the session code.
+    static func extractKeycloakLoginAction(from html: String) -> URL? {
+        guard let raw = firstCapture(#""loginAction":\s*"([^"]+)""#, in: html) else { return nil }
+        let unescaped = raw
+            .replacingOccurrences(of: "\\/", with: "/")
+            .replacingOccurrences(of: "&amp;", with: "&")
+        guard let url = URL(string: unescaped), url.scheme == "https" else { return nil }
+        return url
+    }
+
+    static func extractKeycloakPageId(from html: String) -> String? {
+        firstCapture(#""pageId":\s*"([^"]+)""#, in: html)
+    }
+
+    private static func firstCapture(_ pattern: String, in text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range(at: 1), in: text)
+        else { return nil }
+        return String(text[range])
     }
 
     static func extractResumePath(from html: String) -> String? {
