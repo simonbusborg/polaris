@@ -13,6 +13,16 @@
     <language>en</language>
     <!-- items -->
     <item>
+      <title>3.3.1</title>
+      <pubDate>Tue, 01 Dec 2026 12:42:48 +0000</pubDate>
+      <sparkle:version>32</sparkle:version>
+      <sparkle:shortVersionString>3.3.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>https://simonbusborg.github.io/polaris/notes/v3.3.1.html</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/simonbusborg/polaris/releases/download/v3.3.1/Polaris.zip"
+                 type="application/octet-stream" sparkle:edSignature="lzHjfUEuzVRiFZuA+7teu6WV0hIa3w0kOPclcXx8W1RsgrhTyQZdrHhOLlTi35ez6Ldve11t+5dBdzwXTpXfBg==" length="2469863" />
+    </item>
+    <item>
       <title>3.3.0</title>
       <pubDate>Thu, 29 Oct 2026 22:24:11 +0000</pubDate>
       <sparkle:version>31</sparkle:version>
