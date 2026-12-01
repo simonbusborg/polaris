@@ -261,7 +261,33 @@ final class PolestarAPI {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieAcceptPolicy = .always
         config.httpShouldSetCookies = true
-        session = URLSession(configuration: config)
+        session = URLSession(configuration: config, delegate: SecureRedirects(), delegateQueue: nil)
+    }
+
+    /// Polestar ID answers the Keycloak login with a plain `http://` Location
+    /// on its way back to the callback. App Transport Security refuses to
+    /// follow it, and following it as-is would send the session cookies in
+    /// the clear, so the hop is taken over HTTPS instead; Polestar's hosts
+    /// redirect HTTP there anyway.
+    private final class SecureRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest,
+                        completionHandler: @escaping (URLRequest?) -> Void) {
+            var request = request
+            if let url = request.url { request.url = PolestarAPI.upgradedToHTTPS(url) }
+            completionHandler(request)
+        }
+    }
+
+    static func upgradedToHTTPS(_ url: URL) -> URL {
+        guard url.scheme?.lowercased() == "http",
+              let host = url.host?.lowercased(),
+              host == "polestar.com" || host.hasSuffix(".polestar.com"),
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return url }
+        components.scheme = "https"
+        return components.url ?? url
     }
 
     private func debugLog(_ message: String) {

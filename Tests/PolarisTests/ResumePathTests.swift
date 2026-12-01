@@ -80,4 +80,18 @@ final class ResumePathTests: XCTestCase {
         let html = #"<script>var flow = { action: "/as/abc123/resume/as/authorization.ping" };</script>"#
         XCTAssertNil(PolestarAPI.extractKeycloakLoginAction(from: html))
     }
+
+    // MARK: Insecure redirects on the way back from Keycloak
+
+    func testPolestarRedirectUpgradedToHTTPS() {
+        let url = URL(string: "http://polestarid.eu.polestar.com/sp/abc/cb.openid?code=1&state=2")!
+        XCTAssertEqual(PolestarAPI.upgradedToHTTPS(url).absoluteString,
+                       "https://polestarid.eu.polestar.com/sp/abc/cb.openid?code=1&state=2")
+    }
+
+    func testOtherHostsAndSecureURLsLeftAlone() {
+        for raw in ["http://example.com/x", "http://notpolestar.com/x", "https://www.polestar.com/sign-in-callback?code=1"] {
+            XCTAssertEqual(PolestarAPI.upgradedToHTTPS(URL(string: raw)!).absoluteString, raw)
+        }
+    }
 }
